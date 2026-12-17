@@ -1,0 +1,27 @@
+# Architecture
+
+```mermaid
+flowchart LR
+  U[Visitor] --> UI[Next.js workload UI]
+  UI -->|plain text| I[/POST /api/intake/]
+  I --> P[OpenAI compatible server call]
+  P --> Z[Zod schema validation]
+  Z -->|valid| UI
+  Z -->|failure| UI
+  UI --> E[Deterministic cost engine]
+  E --> R[Results]
+  R -->|save| API[/POST /api/reports/]
+  API --> DB[(Supabase)]
+  R -->|email| L[/POST /api/leads/]
+  L --> DB
+  L --> Email[Resend]
+  R --> OG[/api/og/:id]
+```
+
+Next.js was selected because it combines an interactive React TypeScript client, server API routes, route metadata, and image generation in one deployable app. Tailwind provides a small, consistent visual system.
+
+Plain-English input is bounded to 1,500 characters, sent only to a server route, and converted to JSON with a 12-second timeout. The route validates Zod output and falls back to the manual form on provider, timeout, or schema failure. AI is not allowed to calculate prices or perform recommendations.
+
+Cost engine latency is effectively local and bounded by in-memory sorting. The only external latency is optional AI extraction. Intake is limited to 10 calls per IP per minute and 40 calls per day in this implementation. A provider spend cap must be configured separately by the account owner; the documented in-app cap is 40 calls/day, with GPT-4.1 mini output conservatively estimated to remain under $5/day. With max 700 completion tokens and short prompts, 40 calls have an upper estimate far below $5 at the listed mini price, though provider prices and prompt length should be monitored.
+
+At 10,000 reports/day, replace process memory with Supabase or Postgres, add a CDN cache for public reports and OG images, move rate limiting to Redis/Upstash, queue email delivery, add report TTL and retention controls, and measure AI extraction cost by route. Move report IDs to short collision-resistant keys and add database indexes for lookups.
