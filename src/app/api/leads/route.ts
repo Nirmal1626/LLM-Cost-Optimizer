@@ -10,18 +10,29 @@ const schema=z.object({
  reportConsent:z.literal(true),
 });
 const buckets=new Map<string,{count:number;reset:number}>();
+const SUBMISSION_LIMIT=10;
+const WINDOW_MS=10*60_000;
 
 export async function POST(req:NextRequest){
- const ip=req.headers.get("x-forwarded-for")||"local";const now=Date.now();const b=buckets.get(ip);
- if(b&&b.reset>now&&b.count>=5)return NextResponse.json({error:"Too many submissions. Please try again later."},{status:429});
- if(!b||b.reset<=now)buckets.set(ip,{count:1,reset:now+15*60_000});else b.count++;
  const parsed=schema.safeParse(await req.json());if(!parsed.success)return NextResponse.json({error:"Invalid lead details"},{status:400});
-
  const reportResponse=await fetch(`${req.nextUrl.origin}/api/reports?id=${encodeURIComponent(parsed.data.reportId)}`,{cache:"no-store"});
  if(!reportResponse.ok)return NextResponse.json({error:"Report not found."},{status:404});
 
  if(!process.env.SUPABASE_URL||!process.env.SUPABASE_SERVICE_ROLE_KEY){
-  return NextResponse.json({error:"Lead storage is not configured."},{status:503});
+  return NextResponse.json(
+   {error:"Lead storage is not configured. Set SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in .env.local, then restart the server."},
+   {status:503},
+  );
+ }
+
+ const forwarded=req.headers.get("x-forwarded-for");
+ const ip=req.headers.get("x-real-ip")||(forwarded?.split(",").pop()?.trim())||"local";
+ const now=Date.now();const b=buckets.get(ip);
+ if(b&&b.reset>now&&b.count>=SUBMISSION_LIMIT){
+  return NextResponse.json(
+   {error:"Too many submissions from this network. Please wait a few minutes before trying again."},
+   {status:429,headers:{"retry-after":String(Math.ceil((b.reset-now)/1000))}},
+  );
  }
 
  const leadResponse=await fetch(`${process.env.SUPABASE_URL}/rest/v1/leads`,{
@@ -45,6 +56,7 @@ export async function POST(req:NextRequest){
   const detail=await leadResponse.text();
   return NextResponse.json({error:"Could not persist the lead.",detail},{status:502});
  }
+ if(!b||b.reset<=now)buckets.set(ip,{count:1,reset:now+WINDOW_MS});else b.count++;
 
  let emailSent=false;
  if(process.env.POSTMARK_SERVER_TOKEN&&process.env.POSTMARK_FROM_EMAIL){

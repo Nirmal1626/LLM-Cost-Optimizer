@@ -7,12 +7,59 @@ import { workloadsSchema } from "@/lib/schema";
 export default function Results(){
  const [lines,setLines]=useState<WorkloadLine[]|null>(null);
  const [captureStatus,setCaptureStatus]=useState("");
+ const [saving,setSaving]=useState(false);
+ const [savedReportId,setSavedReportId]=useState<string|null>(null);
  useEffect(()=>{try{const raw=sessionStorage.getItem("tokentrace-lines");if(raw){const p=workloadsSchema.safeParse({lines:JSON.parse(raw)});if(p.success)setLines(p.data.lines)}}catch{}},[]);
  if(!lines)return <main className="mx-auto max-w-5xl p-8"><p>Loading report…</p></main>;
  const report=calculateReport(lines);
- async function save(){
-  const r=await fetch("/api/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({lines})});if(!r.ok)return;
-  const d=await r.json();location.href=`/report/${d.id}`;
+ async function emailReport(){
+  const emailInput=document.querySelector("#email") as HTMLInputElement;
+  const consent=(document.querySelector("#report-consent") as HTMLInputElement).checked;
+  if(!emailInput.reportValidity())return;
+  if(!consent){setCaptureStatus("Please confirm that we can email you this report.");return}
+  setSaving(true);
+  setCaptureStatus("Saving your report…");
+  try{
+   let reportId=savedReportId;
+   if(!reportId){
+    const reportResponse=await fetch("/api/reports",{
+     method:"POST",
+     headers:{"content-type":"application/json"},
+     body:JSON.stringify({lines}),
+    });
+    const reportResult=await reportResponse.json();
+    if(!reportResponse.ok)throw new Error(reportResult.error||"Could not save your report.");
+    reportId=reportResult.id;
+    setSavedReportId(reportId);
+   }
+   const leadResponse=await fetch("/api/leads",{
+    method:"POST",
+    headers:{"content-type":"application/json"},
+    body:JSON.stringify({
+     email:emailInput.value,
+     company:(document.querySelector("#company") as HTMLInputElement).value,
+     role:(document.querySelector("#role") as HTMLInputElement).value,
+     spendBand:(document.querySelector("#spend") as HTMLSelectElement).value,
+     reportId,
+     reportConsent:true,
+    }),
+   });
+   const leadResult=await leadResponse.json();
+   if(!leadResponse.ok){
+    const retryAfter=leadResponse.headers.get("retry-after");
+    const waitMessage=leadResponse.status===429&&retryAfter
+     ? ` Please try again in about ${Math.ceil(Number(retryAfter)/60)} minute(s).`
+     : "";
+    throw new Error(`${leadResult.error||"Could not email your report."}${waitMessage}`);
+   }
+   setCaptureStatus(leadResult.emailSent
+    ? "Your report was saved and Postmark accepted the email for delivery."
+    : "Your report was saved, but email delivery is not configured. Contact the site owner.");
+  }catch(error){
+   setCaptureStatus(error instanceof Error?error.message:"Could not save or email your report.");
+  }finally{
+   setSaving(false);
+  }
  }
  const dollars=(n:number)=>n.toLocaleString("en-US",{style:"currency",currency:"USD",maximumFractionDigits:0});
  const max=Math.max(...Object.values(report.levers),1);
@@ -32,32 +79,30 @@ export default function Results(){
    </section>
    <section className="rounded-2xl border border-slate-200 bg-white p-5"><h2 className="font-bold">Savings by lever</h2><p className="mt-1 text-xs text-slate-500">Applied: downgrade → cache → batch → routing → 20% committed capacity.</p><div className="mt-6 space-y-5">{Object.entries(report.levers).filter(([k])=>k!=="committed").map(([k,v])=><div key={k}><div className="mb-1 flex justify-between text-sm"><span className="capitalize">{k}</span><b>{dollars(v)}</b></div><div className="h-3 rounded-full bg-slate-100"><div className="h-full rounded-full bg-emerald-500" style={{width:`${Math.max(2,(v/max)*100)}%`}} /></div></div>)}</div></section>
   </div>
-  <section id="capture" className="mt-8 rounded-2xl bg-emerald-950 p-6 text-white">
-   <h2 className="text-xl font-black">{report.monthlySavings>1000?"Capture more with committed capacity":"Save this report"}</h2>
-   <div className="mt-4 grid gap-3 sm:grid-cols-2"><input id="email" type="email" required placeholder="you@company.com" className="rounded-lg px-4 py-3 text-slate-900" /><input id="company" placeholder="Company (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><input id="role" placeholder="Role (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><select id="spend" className="rounded-lg px-4 py-3 text-slate-900"><option value="">Monthly LLM spend</option><option>Under $1k</option><option>$1k–$10k</option><option>$10k–$100k</option><option>$100k+</option></select></div>
-   <label className="mt-4 flex items-start gap-2 text-sm"><input id="report-consent" type="checkbox" className="mt-1" /><span>I consent to receive this cost report by email.</span></label>
-   <button onClick={async()=>{
-    const email=(document.querySelector("#email") as HTMLInputElement).value;
-    const consent=(document.querySelector("#report-consent") as HTMLInputElement).checked;
-    if(!email||!consent){setCaptureStatus("Enter a valid email and confirm report-email consent.");return}
-    setCaptureStatus("Saving report…");
-    const r=await fetch("/api/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({lines})});
-    if(!r.ok){setCaptureStatus("Could not save the report.");return}
-    const d=await r.json();
-    const lead=await fetch("/api/leads",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
-     email,
-     company:(document.querySelector("#company") as HTMLInputElement).value,
-     role:(document.querySelector("#role") as HTMLInputElement).value,
-     spendBand:(document.querySelector("#spend") as HTMLSelectElement).value,
-     reportId:d.id,
-     reportConsent:true,
-    })});
-    const leadResult=await lead.json();
-    if(!lead.ok){setCaptureStatus(leadResult.error||"Could not save or email the report.");return}
-    setCaptureStatus(leadResult.emailSent?"Report saved and emailed.":"Report saved. Email delivery is not configured.");
-    location.href=`/report/${d.id}`;
-   }} className="mt-4 rounded-lg bg-emerald-500 px-5 py-3 font-bold">Email me my report</button>
-   {captureStatus&&<p role="status" className="mt-3 text-sm">{captureStatus}</p>}
+  <section id="capture" className="mt-8 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
+   <div className="max-w-2xl">
+    <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Save and share</p>
+    <h2 className="mt-2 text-2xl font-black text-slate-900">{report.monthlySavings>1000?"Discuss committed capacity":"Email yourself this report"}</h2>
+    <p className="mt-2 text-sm leading-6 text-slate-600">We’ll send a link to your report. Your email and company details are kept out of the public report.</p>
+   </div>
+   <div className="mt-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
+    <label className="text-sm font-semibold text-slate-700">Work email
+     <input id="email" type="email" autoComplete="email" required placeholder="you@company.com" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
+    </label>
+    <label className="text-sm font-semibold text-slate-700">Company <span className="font-normal text-slate-500">(optional)</span>
+     <input id="company" autoComplete="organization" placeholder="Company name" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
+    </label>
+    <label className="text-sm font-semibold text-slate-700">Role <span className="font-normal text-slate-500">(optional)</span>
+     <input id="role" autoComplete="organization-title" placeholder="Engineering lead" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100" />
+    </label>
+    <label className="text-sm font-semibold text-slate-700">Monthly LLM spend <span className="font-normal text-slate-500">(optional)</span>
+     <select id="spend" className="mt-1.5 w-full rounded-lg border border-slate-300 bg-white px-3 py-3 text-slate-900 outline-none focus:border-emerald-600 focus:ring-2 focus:ring-emerald-100"><option value="">Choose a range</option><option>Under $1k</option><option>$1k–$10k</option><option>$10k–$100k</option><option>$100k+</option></select>
+    </label>
+   </div>
+   <label className="mt-4 flex cursor-pointer items-start gap-2 text-sm text-slate-700"><input id="report-consent" type="checkbox" className="mt-1 accent-emerald-600" /><span>I agree to receive this report by email.</span></label>
+   <button onClick={emailReport} disabled={saving} className="mt-4 rounded-lg bg-emerald-700 px-5 py-3 font-bold text-white transition hover:bg-emerald-800 disabled:cursor-wait disabled:opacity-60">{saving?"Sending…":"Email me my report"}</button>
+   {captureStatus&&<p role="status" aria-live="polite" className="mt-3 text-sm text-slate-700">{captureStatus}</p>}
+   {savedReportId&&<a href={`/report/${savedReportId}`} className="ml-4 inline-block text-sm font-semibold text-emerald-800 underline">Open public report</a>}
   </section>
  </main>
 }

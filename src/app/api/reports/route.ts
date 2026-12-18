@@ -9,10 +9,46 @@ export async function POST(req:NextRequest){
  const body=await req.json();
  const parsed=workloadsSchema.safeParse({lines:body.lines});
  if(!parsed.success)return NextResponse.json({error:"Invalid report data"},{status:400});
- const id=randomUUID();reports.set(id,{id,lines:parsed.data.lines,createdAt:new Date().toISOString()});
+ const createdAt=new Date().toISOString();
+ const id=randomUUID();
  if(process.env.SUPABASE_URL&&process.env.SUPABASE_SERVICE_ROLE_KEY){
-  await fetch(`${process.env.SUPABASE_URL}/rest/v1/reports`,{method:"POST",headers:{apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,Authorization:`Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,prefer:"return=minimal","content-type":"application/json"},body:JSON.stringify({id,lines:parsed.data.lines,created_at:new Date().toISOString()})}).catch(()=>undefined);
+  let response:Response;
+  try{
+   response=await fetch(`${process.env.SUPABASE_URL}/rest/v1/reports`,{
+    method:"POST",
+    headers:{
+     apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,
+     Authorization:`Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
+     prefer:"return=minimal",
+     "content-type":"application/json",
+    },
+    body:JSON.stringify({id,lines:parsed.data.lines,created_at:createdAt}),
+   });
+  }catch{
+   return NextResponse.json({error:"Could not connect to report storage."},{status:502});
+  }
+  if(!response.ok){
+   const detail=await response.text();
+   let providerError:{code?:string;message?:string};
+   try{
+    providerError=JSON.parse(detail);
+   }catch(error){
+    if(!(error instanceof SyntaxError))throw error;
+    return NextResponse.json({error:`Could not save the report. ${detail}`},{status:502});
+   }
+   const message=providerError.message||detail;
+   if(providerError.code==="PGRST205"&&message.includes("public.reports")){
+    return NextResponse.json(
+     {error:"Supabase cannot find the public.reports table. Run SUPABASE_SCHEMA.sql in the SQL Editor for the project in .env.local, then retry. If the table already exists, refresh the Supabase API schema cache."},
+     {status:502},
+    );
+   }
+   return NextResponse.json({error:`Could not save the report. ${message}`},{status:502});
+  }
+ }else if(process.env.NODE_ENV==="production"){
+  return NextResponse.json({error:"Report storage is not configured."},{status:503});
  }
+ reports.set(id,{id,lines:parsed.data.lines,createdAt});
  return NextResponse.json({id});
 }
 export async function GET(req:NextRequest){

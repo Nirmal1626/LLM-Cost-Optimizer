@@ -23,3 +23,5 @@ alter table public.leads
 
 create index if not exists leads_report_id_idx on public.leads(report_id);
 create index if not exists leads_email_idx on public.leads(email);
+
+notify pgrst, 'reload schema';
