@@ -4,7 +4,7 @@ TokenTrace is a free LLM cost analyzer for engineers and founders who need to re
 
 ## Screenshots and demo
 
-- Screenshots: add final deployed screenshots to `docs/screenshots/` after visual review.
+- Screenshots: [landing](docs/screenshots/landing.png), [mobile optimizer](docs/screenshots/optimizer-mobile.png), [results](docs/screenshots/results.png).
 - Demo video: add a 60–90 second link here after the deployed walkthrough is recorded.
 - Live deployed URL: pending deployment (requires a Vercel account and environment variables).
 
