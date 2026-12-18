@@ -32,8 +32,8 @@ npm start
 | `APP_URL` | Public origin used for report and Open Graph links |
 | `SUPABASE_URL` | Optional Supabase project URL for real persistence |
 | `SUPABASE_SERVICE_ROLE_KEY` | Optional server-only Supabase key |
-| `RESEND_API_KEY` | Optional Resend transactional email key |
-| `EMAIL_FROM` | Verified sender address |
+| `POSTMARK_SERVER_TOKEN` | Postmark server API token |
+| `POSTMARK_FROM_EMAIL` | Verified Postmark sender address |
 
 No secret should be placed in `NEXT_PUBLIC_*` variables.
 

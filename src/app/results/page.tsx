@@ -6,6 +6,7 @@ import { workloadsSchema } from "@/lib/schema";
 
 export default function Results(){
  const [lines,setLines]=useState<WorkloadLine[]|null>(null);
+ const [captureStatus,setCaptureStatus]=useState("");
  useEffect(()=>{try{const raw=sessionStorage.getItem("tokentrace-lines");if(raw){const p=workloadsSchema.safeParse({lines:JSON.parse(raw)});if(p.success)setLines(p.data.lines)}}catch{}},[]);
  if(!lines)return <main className="mx-auto max-w-5xl p-8"><p>Loading report…</p></main>;
  const report=calculateReport(lines);
@@ -33,8 +34,30 @@ export default function Results(){
   </div>
   <section id="capture" className="mt-8 rounded-2xl bg-emerald-950 p-6 text-white">
    <h2 className="text-xl font-black">{report.monthlySavings>1000?"Capture more with committed capacity":"Save this report"}</h2>
-   <div className="mt-4 grid gap-3 sm:grid-cols-2">{<></>}<input id="email" type="email" placeholder="you@company.com" className="rounded-lg px-4 py-3 text-slate-900" /><input id="company" placeholder="Company (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><input id="role" placeholder="Role (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><select id="spend" className="rounded-lg px-4 py-3 text-slate-900"><option value="">Monthly LLM spend</option><option>Under $1k</option><option>$1k–$10k</option><option>$10k–$100k</option><option>$100k+</option></select></div>
-   <button onClick={async()=>{const email=(document.querySelector("#email") as HTMLInputElement).value;if(!email)return;const r=await fetch("/api/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({lines})});if(!r.ok)return;const d=await r.json();await fetch("/api/leads",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({email,company:(document.querySelector("#company") as HTMLInputElement).value,role:(document.querySelector("#role") as HTMLInputElement).value,spendBand:(document.querySelector("#spend") as HTMLSelectElement).value,reportId:d.id})});location.href=`/report/${d.id}`}} className="mt-4 rounded-lg bg-emerald-500 px-5 py-3 font-bold">Email me my report</button>
+   <div className="mt-4 grid gap-3 sm:grid-cols-2"><input id="email" type="email" required placeholder="you@company.com" className="rounded-lg px-4 py-3 text-slate-900" /><input id="company" placeholder="Company (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><input id="role" placeholder="Role (optional)" className="rounded-lg px-4 py-3 text-slate-900" /><select id="spend" className="rounded-lg px-4 py-3 text-slate-900"><option value="">Monthly LLM spend</option><option>Under $1k</option><option>$1k–$10k</option><option>$10k–$100k</option><option>$100k+</option></select></div>
+   <label className="mt-4 flex items-start gap-2 text-sm"><input id="report-consent" type="checkbox" className="mt-1" /><span>I consent to receive this cost report by email.</span></label>
+   <button onClick={async()=>{
+    const email=(document.querySelector("#email") as HTMLInputElement).value;
+    const consent=(document.querySelector("#report-consent") as HTMLInputElement).checked;
+    if(!email||!consent){setCaptureStatus("Enter a valid email and confirm report-email consent.");return}
+    setCaptureStatus("Saving report…");
+    const r=await fetch("/api/reports",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({lines})});
+    if(!r.ok){setCaptureStatus("Could not save the report.");return}
+    const d=await r.json();
+    const lead=await fetch("/api/leads",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({
+     email,
+     company:(document.querySelector("#company") as HTMLInputElement).value,
+     role:(document.querySelector("#role") as HTMLInputElement).value,
+     spendBand:(document.querySelector("#spend") as HTMLSelectElement).value,
+     reportId:d.id,
+     reportConsent:true,
+    })});
+    const leadResult=await lead.json();
+    if(!lead.ok){setCaptureStatus(leadResult.error||"Could not save or email the report.");return}
+    setCaptureStatus(leadResult.emailSent?"Report saved and emailed.":"Report saved. Email delivery is not configured.");
+    location.href=`/report/${d.id}`;
+   }} className="mt-4 rounded-lg bg-emerald-500 px-5 py-3 font-bold">Email me my report</button>
+   {captureStatus&&<p role="status" className="mt-3 text-sm">{captureStatus}</p>}
   </section>
  </main>
 }
