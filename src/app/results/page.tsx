@@ -84,6 +84,7 @@ export default function Results(){
     <p className="text-xs font-bold uppercase tracking-wider text-emerald-700">Save and share</p>
     <h2 className="mt-2 text-2xl font-black text-slate-900">{report.monthlySavings>1000?"Discuss committed capacity":"Email yourself this report"}</h2>
     <p className="mt-2 text-sm leading-6 text-slate-600">We’ll send a link to your report. Your email and company details are kept out of the public report.</p>
+    <p className="mt-2 text-sm text-slate-600"><a href="/login?next=/results" className="font-semibold text-emerald-800 underline">Sign in first</a> to keep this report in your private dashboard.</p>
    </div>
    <div className="mt-5 grid gap-4 rounded-xl border border-slate-200 bg-slate-50 p-4 sm:grid-cols-2">
     <label className="text-sm font-semibold text-slate-700">Work email

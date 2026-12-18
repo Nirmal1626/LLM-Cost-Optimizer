@@ -29,15 +29,24 @@ npm start
 | Variable | Purpose |
 |---|---|
 | `OPENAI_API_KEY` | Optional server-only key for plain-English intake |
-| `APP_URL` | Public origin used for report and Open Graph links |
+| `APP_URL` | Public origin used for report, Open Graph, and email links |
+| `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL for Auth, Storage, and Realtime |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase publishable key for browser and SSR clients |
 | `SUPABASE_URL` | Supabase project URL; required for durable reports and email requests |
 | `SUPABASE_SERVICE_ROLE_KEY` | Server-only Supabase key; required with `SUPABASE_URL` |
-| `POSTMARK_SERVER_TOKEN` | Postmark server API token; required to deliver report emails |
-| `POSTMARK_FROM_EMAIL` | Sender address verified with Postmark |
 
-For local development, set these values in an untracked `.env.local` file and apply `SUPABASE_SCHEMA.sql` to the Supabase project. Local reports can use temporary in-process storage without Supabase, but that data is lost when the server restarts, and the email capture endpoint requires Supabase. Postmark must have a verified sender before email delivery works. No secret should be placed in `NEXT_PUBLIC_*` variables.
+For local development, copy `.env.example` to an untracked `.env.local` file and fill in the values. The public Supabase URL and publishable key are safe in browser configuration; never put a service-role key or other secret in a `NEXT_PUBLIC_*` variable. Local reports can use temporary in-process storage without Supabase, but that data is lost when the server restarts.
 
-`SUPABASE_SERVICE_ROLE_KEY` must be a server-side service-role credential. A `sb_publishable_...` key is not a substitute and cannot authorize these server-side writes. The current report API uses Supabase REST directly, so it does not require the Supabase browser/SSR client packages.
+`SUPABASE_SERVICE_ROLE_KEY` must be a server-only service-role credential. A `sb_publishable_...` key is not a substitute. Keep the Supabase project schema in sync by applying the versioned migrations in `supabase/migrations`; do not use `SUPABASE_SCHEMA.sql` as a replacement for later feature migrations.
+
+## Supabase features
+
+- Email magic-link Auth lives at `/login`; successful sign-in redirects to `/dashboard`.
+- The dashboard lists only the signed-in user's reports and listens for their new reports over Realtime.
+- “Save private PDF” creates a PDF in the private `report-pdfs` bucket and returns a five-minute signed download link.
+- To enable the dashboard and PDF export, apply `20261218121155_add_user_reports_private_storage_realtime.sql` after the initial schema migration.
+- The leads API invokes `send-report-email`, which sends through Postmark. Add `POSTMARK_SERVER_TOKEN` and `POSTMARK_FROM_EMAIL` as Supabase Edge Function secrets; configure `APP_URL` there to the public app origin. Postmark must have a verified sender. Keep these secrets out of `.env.local` and source control.
+- Deploy the function with `npx supabase functions deploy send-report-email --project-ref pujmovaawyltvrqilfuu` only after approving the hosted change. Auth magic links also require the deployed app callback URL to be allow-listed in Supabase Auth settings.
 
 ## Decisions
 

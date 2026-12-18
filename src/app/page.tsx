@@ -5,7 +5,10 @@ export default function Home() {
     <main>
       <nav className="mx-auto flex max-w-6xl items-center justify-between px-6 py-5">
         <div className="text-xl font-black"><span className="text-emerald-600">Token</span>Trace</div>
-        <Link href="/optimize" className="rounded-full border border-emerald-700 px-4 py-2 text-sm font-bold">Open calculator</Link>
+        <div className="flex items-center gap-3">
+          <Link href="/login" className="text-sm font-bold text-slate-700">Sign in</Link>
+          <Link href="/optimize" className="rounded-full border border-emerald-700 px-4 py-2 text-sm font-bold">Open calculator</Link>
+        </div>
       </nav>
       <section className="mx-auto grid max-w-6xl gap-10 px-6 py-16 md:grid-cols-[1.15fr_.85fr] md:py-24">
         <div>

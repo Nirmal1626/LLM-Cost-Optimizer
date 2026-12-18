@@ -58,32 +58,24 @@ export async function POST(req:NextRequest){
  }
  if(!b||b.reset<=now)buckets.set(ip,{count:1,reset:now+WINDOW_MS});else b.count++;
 
- let emailSent=false;
- if(process.env.POSTMARK_SERVER_TOKEN&&process.env.POSTMARK_FROM_EMAIL){
-  const appUrl=(process.env.APP_URL||req.nextUrl.origin).replace(/\/$/,"");
-  const reportUrl=`${appUrl}/report/${parsed.data.reportId}`;
-  const emailResponse=await fetch("https://api.postmarkapp.com/email",{
+ let emailResponse:Response;
+ try{
+  emailResponse=await fetch(`${process.env.SUPABASE_URL}/functions/v1/send-report-email`,{
    method:"POST",
    headers:{
-    Accept:"application/json",
+    apikey:process.env.SUPABASE_SERVICE_ROLE_KEY,
+    Authorization:`Bearer ${process.env.SUPABASE_SERVICE_ROLE_KEY}`,
     "Content-Type":"application/json",
-    "X-Postmark-Server-Token":process.env.POSTMARK_SERVER_TOKEN,
    },
-   body:JSON.stringify({
-    From:process.env.POSTMARK_FROM_EMAIL,
-    To:parsed.data.email,
-    Subject:"Your TokenTrace LLM cost report",
-    MessageStream:"outbound",
-    HtmlBody:`<p>Your TokenTrace report is ready.</p><p><a href="${reportUrl}">View or share my report</a></p><p>You requested this report and provided consent.</p>`,
-    TextBody:`Your TokenTrace report is ready: ${reportUrl}\n\nYou requested this report and provided consent.`,
-   }),
+   body:JSON.stringify({email:parsed.data.email,reportId:parsed.data.reportId}),
   });
-  if(!emailResponse.ok){
-   const detail=await emailResponse.text();
-   return NextResponse.json({ok:true,persisted:true,emailSent:false,error:"The lead was saved, but Postmark could not send the email.",detail},{status:502});
-  }
-  emailSent=true;
+ }catch{
+  return NextResponse.json({ok:true,persisted:true,emailSent:false,error:"The lead was saved, but the report email function could not be reached."},{status:502});
+ }
+ if(!emailResponse.ok){
+  const detail=await emailResponse.text();
+  return NextResponse.json({ok:true,persisted:true,emailSent:false,error:"The lead was saved, but the report email function could not send the email.",detail},{status:502});
  }
 
- return NextResponse.json({ok:true,persisted:true,emailSent});
+ return NextResponse.json({ok:true,persisted:true,emailSent:true});
 }

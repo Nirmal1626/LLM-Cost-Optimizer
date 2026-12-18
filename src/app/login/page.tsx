@@ -14,9 +14,10 @@ export default function LoginPage(){
   setStatus("");
   try{
    const supabase=createClient();
+   const next=new URLSearchParams(window.location.search).get("next")||"/dashboard";
    const {error}=await supabase.auth.signInWithOtp({
     email,
-    options:{emailRedirectTo:`${window.location.origin}/auth/callback?next=/dashboard`},
+    options:{emailRedirectTo:`${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`},
    });
    if(error)throw error;
    setStatus("Check your email for a sign-in link.");
